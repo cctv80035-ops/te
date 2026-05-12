@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>数码配件旗舰商城 - 数字化B2C平台</title>
+    <!-- 引入国内高可用 CDN -->
+    <link href="https://cdn.bootcdn.net/ajax/libs/element-plus/2.3.8/index.css" rel="stylesheet">
+    <script src="https://cdn.bootcdn.net/ajax/libs/vue/3.3.4/vue.global.prod.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/element-plus/2.3.8/index.full.min.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/axios/1.4.0/axios.min.js"></script>
+    <style>
+        :root { --primary-color: #008b6b; --bg-color: #f4f7f6; --warn-red: #e63946; }
+        body { background-color: var(--bg-color); margin: 0; font-family: "PingFang SC", sans-serif; }
+
+        /* 1. 登录门禁页 */
+        .gate-bg { height: 100vh; display: flex; justify-content: center; align-items: center; background-color: var(--primary-color); }
+        .auth-card { width: 420px; background: #fff; border-radius: 12px; padding: 50px 40px; text-align: center; box-shadow: 0 15px 35px rgba(0,0,0,0.2); }
+        .auth-card h1 { font-size: 32px; margin-bottom: 40px; color: #1a1a1a; }
+        .login-btn { width: 100%; height: 55px; background: var(--primary-color); border: none; color: #fff; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; }
+
+        /* 2. 主系统布局 */
+        .nav { background: #fff; padding: 0 60px; height: 70px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; position: sticky; top: 0; z-index: 100; }
+        .nav h2 { color: var(--primary-color); margin: 0; font-style: italic; }
+        .container { max-width: 1300px; margin: 25px auto; display: flex; gap: 25px; padding: 0 20px; }
+        .sidebar { width: 320px; display: flex; flex-direction: column; gap: 20px; }
+        .main-content { flex: 1; }
+        .p-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; border: 1px solid #eef2f1; transition: 0.3s; position: relative; }
+        .price { color: var(--warn-red); font-size: 26px; font-weight: bold; }
+        .urge-tag { animation: blink 1s infinite; font-weight: bold; }
+        @keyframes blink { 50% { opacity: 0.3; } }
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body>
+<div id="app" v-cloak>
+
+    <!-- A. 独立双入口登录层 -->
+    <div class="gate-bg" v-if="!isLoggedIn">
+        <div class="auth-card">
+            <h1 v-if="!authMode">数码配件旗舰商城</h1>
+            <div v-if="!authMode" style="display:flex; flex-direction:column; gap:15px">
+                <el-button type="info" plain size="large" @click="enterAuth(0)">进入会员商城</el-button>
+                <el-button type="info" plain size="large" @click="enterAuth(1)">管理员后台入口</el-button>
+            </div>
+
+            <div v-else>
+                <h1>{{ loginType===1?'管理员验证':(isReg?'新会员注册':'欢迎登录') }}</h1>
+                <el-form label-position="top">
+                    <el-form-item label="账号"><el-input v-model="uForm.username" placeholder="请输入账号"></el-input></el-form-item>
+                    <el-form-item label="密码"><el-input v-model="uForm.password" type="password" placeholder="请输入密码" show-password></el-input></el-form-item>
+                    <button type="button" class="login-btn" @click="doAuth">确定进入</button>
+                    <div style="margin-top:25px">
+                        <el-link @click="authMode=false">← 返回入口选择</el-link>
+                        <el-link v-if="loginType===0" style="margin-left:20px" @click="isReg=!isReg">{{ isReg?'去登录':'立即注册' }}</el-link>
+                    </div>
+                </el-form>
+            </div>
+        </div>
+    </div>
+
+    <!-- B. 已登录主系统 -->
+    <div v-else>
+        <div class="nav">
+            <h2>DIGITAL MALL</h2>
+            <div style="display:flex; gap:35px; align-items:center; cursor:pointer">
+                <!-- 用户和管理员都能看首页 -->
+                <span @click="menu='1'">商城首页</span>
+                <span @click="menu='2'">我的订单</span>
+                <!-- 🚀 核心控制：只有 role 真的等于 1 的账号才能看到这个菜单 -->
+                <span v-if="currentUser.role == 1" @click="menu='3'" style="color:red; font-weight:bold">系统管理</span>
+                <el-tag :type="currentUser.role == 1 ? 'danger' : 'success'">
+                    {{ currentUser.role == 1 ? '管理员' : '正式会员' }}: {{ currentUser.username }}
+                </el-tag>
+                <el-button link @click="logout">退出</el-button>
+            </div>
+        </div>
+
+        <div class="container">
+            <!-- 1. 用户视图 (仅包含筛选、加购、结算) -->
+            <template v-if="menu === '1'">
+                <div class="sidebar">
+                    <el-card header="🛒 结算中心">
+                        <div v-for="(c,i) in cart" :key="i" style="display:flex; justify-content:space-between; margin-bottom:10px; font-size:13px">
+                            <span>{{c.name}}</span>
+                            <div><span style="color:red">￥{{c.price}}</span><el-button link type="danger" icon="Delete" @click="cart.splice(i,1)"></el-button></div>
+                        </div>
+                        <el-empty v-if="cart.length===0" description="购物车为空" :image-size="30"></el-empty>
+                        <el-divider></el-divider>
+                        <div style="margin-bottom:15px; font-weight:bold">合计: <span style="color:red">￥{{ totalMoney }}</span></div>
+                        <el-button type="success" style="width:100%" @click="checkout" :disabled="cart.length==0">生成订单结算</el-button>
+                    </el-card>
+                    <el-card header="🔍 快速筛选">
+                        <el-input v-model="filter.brand" placeholder="按品牌..." @input="loadProducts" style="margin-bottom:10px"></el-input>
+                        <el-button size="small" type="primary" style="width:100%" @click="loadProducts">确认</el-button>
+                    </el-card>
+                </div>
+
+                <div class="main-content">
+                    <div class="p-card" v-for="p in products" :key="p.id">
+                        <div v-if="p.stock <= 0" style="position:absolute; right:20px; top:20px; border:2px solid #ccc; color:#999; padding:5px; transform:rotate(15deg)">已售罄</div>
+                        <h3>{{ p.name }} <el-tag size="small">{{p.brand}}</el-tag></h3>
+                        <div class="price">￥{{ p.price }}</div>
+                        <el-button type="success" size="small" :disabled="p.stock <= 0" @click="addCart(p)">加购物车</el-button>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 2. 用户订单页 -->
+            <el-card v-if="menu === '2'" style="width:100%" header="我的订单">
+                <el-table :data="orders" border stripe>
+                    <el-table-column prop="order_sn" label="单号"></el-table-column>
+                    <el-table-column label="状态">
+                        <template #default="s"><el-tag :type="s.row.status==1?'success':'warning'">{{ s.row.status==1?'已发货':'正在打包' }}</el-tag></template>
+                    </el-table-column>
+                    <el-table-column label="操作">
+                        <template #default="s">
+                            <el-button v-if="s.row.status==0" size="small" type="danger" plain @click="urge(s.row.order_sn)">
+                                {{ s.row.urge_status == 1 ? '已催促' : '催发货' }}
+                            </el-button>
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </el-card>
+
+            <!-- 3. 管理后台 (用户页面绝不会看到这些按钮) -->
+            <div v-if="menu === '3' && currentUser.role == 1" style="width:100%">
+                <el-row :gutter="20" style="margin-bottom:20px">
+                    <el-col :span="8"><el-card style="background:var(--primary-color); color:#fff; text-align:center"><h4>成交总额</h4><h2>￥{{stats.totalSales}}</h2></el-card></el-col>
+                    <el-col :span="8"><el-card style="background:#E6A23C; color:#fff; text-align:center"><h4>收到催货提醒</h4><h2>{{stats.urgeCount}}</h2></el-card></el-col>
+                </el-row>
+
+                <el-tabs type="border-card">
+                    <el-tab-pane label="待发货订单">
+                        <el-table :data="adminOrders" border>
+                            <el-table-column prop="order_sn" label="单号"></el-table-column>
+                            <el-table-column label="提醒"><template #default="s"><el-tag v-if="s.row.urge_status==1" type="danger" class="urge-tag">⚠️ 客户催货</el-tag></template></el-table-column>
+                            <el-table-column label="操作"><template #default="s"><el-button v-if="s.row.status==0" type="success" size="small" @click="ship(s.row.order_sn)">发货</el-button></template></el-table-column>
+                        </el-table>
+                    </el-tab-pane>
+                    <el-tab-pane label="用户账号管控">
+                        <el-table :data="adminUsers" border>
+                            <el-table-column prop="username" label="账号"></el-table-column>
+                            <el-table-column label="状态管理">
+                                <template #default="s">
+                                    <el-button size="small" :type="s.row.status==1?'danger':'success'" @click="toggleU(s.row)">
+                                        {{ s.row.status==1 ? '点击禁用' : '点击启用' }}
+                                    </el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </el-tab-pane>
+                </el-tabs>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const { createApp, ref, computed, watch } = Vue;
+    createApp({
+        setup() {
+            const isLoggedIn = ref(false), authMode = ref(false), isReg = ref(false), loginType = ref(0);
+            const menu = ref('1'), currentUser = ref({}), uForm = ref({username:'', password:''});
+            const products = ref([]), cart = ref([]), orders = ref([]), stats = ref({}), adminOrders = ref([]), adminUsers = ref([]);
+            const filter = ref({brand:''}), totalMoney = computed(() => cart.value.reduce((s,i)=>s+i.price,0).toFixed(2));
+
+            const enterAuth = (type) => { loginType.value = type; authMode.value = true; };
+
+            const doAuth = () => {
+                const path = isReg.value ? '/api/user/register' : '/api/user/login';
+                axios.post(path, uForm.value).then(res => {
+                    // 🚀 这里的判定是解决“非法访问”报错的关键
+                    if(typeof res.data === 'object' && res.data.id) {
+                        const user = res.data;
+                        // 如果用户选了“管理员”入口，但账号 role 不是 1，直接拦截
+                        if(loginType.value === 1 && user.role != 1) {
+                            ElementPlus.ElMessage.error("非法访问：您的账号没有管理权限！");
+                            return;
+                        }
+                        currentUser.value = user;
+                        isLoggedIn.value = true;
+                        ElementPlus.ElMessage.success("登录成功");
+                        loadProducts();
+                    } else {
+                        ElementPlus.ElMessage.warning(res.data);
+                    }
+                }).catch(() => ElementPlus.ElMessage.error("后端连接失败"));
+            };
+
+            const logout = () => { isLoggedIn.value = false; authMode.value = false; currentUser.value = {}; uForm.value.password=''; };
+            const loadProducts = () => axios.get('/api/products/search', {params:{brand:filter.value.brand}}).then(res => products.value = res.data);
+            const addCart = (p) => { cart.value.push(p); ElementPlus.ElMessage.success("已加购"); };
+            const checkout = () => axios.post('/api/orders/create', {items:cart.value, total:totalMoney.value, address:'校内', payType:'在线'}).then(res => { alert(res.data); cart.value = []; loadProducts(); });
+            const urge = (sn) => axios.post('/api/orders/urge?sn='+sn).then(res => { ElementPlus.ElMessage.warning(res.data); axios.get('/api/orders/my').then(res=>orders.value=res.data); });
+
+            const fetchAdmin = () => {
+                axios.get('/api/admin/stats').then(res => stats.value = res.data);
+                axios.get('/api/admin/orders').then(res => adminOrders.value = res.data);
+                axios.get('/api/admin/users').then(res => adminUsers.value = res.data);
+            };
+            const ship = (sn) => axios.post('/api/admin/orders/ship?sn='+sn).then(fetchAdmin);
+            const toggleU = (u) => axios.post(`/api/admin/users/status?id=${u.id}&status=${u.status==1?0:1}`).then(fetchAdmin);
+
+            watch(menu, (v) => {
+                if(v==='2') axios.get('/api/orders/my').then(res=>orders.value=res.data);
+                if(v==='3') fetchAdmin();
+            });
+
+            return { isLoggedIn, authMode, isReg, loginType, menu, currentUser, uForm, products, cart, orders, stats, adminOrders, adminUsers, filter, totalMoney, enterAuth, doAuth, logout, loadProducts, addCart, checkout, urge, ship, toggleU }
+        }
+    }).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>
